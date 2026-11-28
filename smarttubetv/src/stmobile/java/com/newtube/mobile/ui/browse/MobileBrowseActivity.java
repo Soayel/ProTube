@@ -325,6 +325,7 @@ public class MobileBrowseActivity extends MobileActivity
 
         mMiniPlayerBar = findViewById(R.id.mobile_mini_player);
         mMiniPlayerFrame = findViewById(R.id.mobile_mini_player_frame);
+        mMiniPlayerFrame.setBackgroundColor(Color.BLACK);
         mMiniExpandBackdrop = findViewById(R.id.mobile_mini_expand_backdrop);
         mMiniFreeze = findViewById(R.id.mobile_mini_freeze);
         mMiniPlayPause = findViewById(R.id.mobile_mini_play_pause);
