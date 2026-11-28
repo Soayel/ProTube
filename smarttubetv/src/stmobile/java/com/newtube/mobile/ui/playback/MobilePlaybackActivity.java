@@ -171,6 +171,8 @@ public class MobilePlaybackActivity extends MobileActivity
 
     private static final long AUTO_HIDE_MS = 3_500;
     private static final long PROGRESS_UPDATE_MS = 500;
+    private static final String PLAYER_TIME_PREFS = "newtube_player_time";
+    private static final String KEY_SHOW_REMAINING_TIME = "show_remaining_time";
     /** Live-edge jump target: mirrors the shared VideoStateController's ~15s park behind the edge. */
     private static final long LIVE_EDGE_OFFSET_MS = 15_000;
     /** Within this of the edge counts as "watching live" (the park offset plus segment slack). */
@@ -194,6 +196,8 @@ public class MobilePlaybackActivity extends MobileActivity
     private ImageButton mFullscreenButton;
     private TextView mPositionView;
     private TextView mDurationView;
+    private View mTimeReadout;
+    private boolean mShowRemainingTime;
     private TextView mLiveChip;
     /**
      * NEWTUBE(seek bar): YouTube's seek bar. Outside mControlsRoot: in portrait it stays on the
@@ -393,6 +397,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
     private boolean mControlsVisible;
     private boolean mScrubbing;
+    private long mScrubPositionMs;
     private boolean mIsEnded;
     private boolean mIsInPip;
     /** True between onStop and onStart; distinguishes PiP-dismiss orderings (see onPictureInPictureModeChanged). */
@@ -703,6 +708,9 @@ public class MobilePlaybackActivity extends MobileActivity
         mFullscreenButton = findViewById(R.id.mobile_player_fullscreen);
         mPositionView = findViewById(R.id.mobile_player_position);
         mDurationView = findViewById(R.id.mobile_player_duration);
+        mTimeReadout = findViewById(R.id.mobile_player_time_readout);
+        mShowRemainingTime = getSharedPreferences(PLAYER_TIME_PREFS, MODE_PRIVATE)
+                .getBoolean(KEY_SHOW_REMAINING_TIME, false);
         mLiveChip = findViewById(R.id.mobile_player_live);
         mLiveChip.setOnClickListener(v -> jumpToLiveEdge());
         mTimeBar = findViewById(R.id.mobile_player_time_bar);
@@ -932,6 +940,18 @@ public class MobilePlaybackActivity extends MobileActivity
         mBackButton.setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
         mPlayPauseButton.setOnClickListener(v -> togglePlayPause());
         mFullscreenButton.setOnClickListener(v -> toggleFullscreen());
+        mTimeReadout.setOnClickListener(v -> {
+            armAutoHide();
+            long duration = getDurationMs();
+            if (isLiveVideo() || duration <= 0) {
+                return;
+            }
+            mShowRemainingTime = !mShowRemainingTime;
+            getSharedPreferences(PLAYER_TIME_PREFS, MODE_PRIVATE).edit()
+                    .putBoolean(KEY_SHOW_REMAINING_TIME, mShowRemainingTime)
+                    .apply();
+            updateTimeReadout(mScrubbing ? mScrubPositionMs : getPositionMs(), duration);
+        });
 
         // Manual previous/next skip (auto-advance already handled by the controllers).
         if (mPrevButton != null) {
@@ -976,17 +996,21 @@ public class MobilePlaybackActivity extends MobileActivity
             @Override
             public void onScrubStart(TimeBar timeBar, long position) {
                 mScrubbing = true;
+                mScrubPositionMs = position;
                 // Grabbing the bar definitively ends any double-tap seek burst: make sure the
                 // release seek below resolves with the bounded default, not a leaked directional
                 // NEXT/PREVIOUS_SYNC (see the seek-burst watchdog doc).
                 endUserSeekBurst();
                 cancelAutoHide();
+                updateTimeReadout(position, getDurationMs());
                 updateScrubLabel(position);
                 setScrubChrome(true);
             }
 
             @Override
             public void onScrubMove(TimeBar timeBar, long position) {
+                mScrubPositionMs = position;
+                updateTimeReadout(position, getDurationMs());
                 updateScrubLabel(position);
             }
 
@@ -994,8 +1018,9 @@ public class MobilePlaybackActivity extends MobileActivity
             public void onScrubStop(TimeBar timeBar, long position, boolean canceled) {
                 mScrubbing = false;
                 setScrubChrome(false);
+                mScrubPositionMs = position;
+                updateTimeReadout(canceled ? getPositionMs() : position, getDurationMs());
                 if (!canceled) {
-                    setTextIfChanged(mPositionView, formatTime(position));
                     updateChapterButton(position);
                 }
                 if (!canceled && mExoPlayerController != null) {
@@ -4718,8 +4743,7 @@ public class MobilePlaybackActivity extends MobileActivity
             mTimeBar.setDuration(duration);
             mTimeBar.setPosition(position);
             mTimeBar.setBufferedPosition(buffered);
-            setTextIfChanged(mPositionView, formatTime(position));
-            setTextIfChanged(mDurationView, getString(R.string.mobile_player_duration, formatTime(duration)));
+            updateTimeReadout(position, duration);
             updateLiveChip(position, duration);
             updateChapterButton(position);
         }
@@ -4771,6 +4795,26 @@ public class MobilePlaybackActivity extends MobileActivity
             timeMs = 0;
         }
         return PlayerTimeBar.formatTime(mFormatBuilder, mFormatter, timeMs);
+    }
+
+    private void updateTimeReadout(long positionMs, long durationMs) {
+        long position = Math.max(0L, positionMs);
+        long duration = Math.max(0L, durationMs);
+        boolean showRemaining = mShowRemainingTime && !isLiveVideo() && duration > 0;
+        if (showRemaining) {
+            long remaining = Math.max(0L, duration - position);
+            String text = (remaining > 0 ? "-" : "") + formatTime(remaining);
+            setTextIfChanged(mPositionView, text);
+        } else {
+            setTextIfChanged(mPositionView, formatTime(position));
+        }
+        setTextIfChanged(mDurationView,
+                getString(R.string.mobile_player_duration, formatTime(duration)));
+    }
+
+    private boolean isLiveVideo() {
+        Video video = getVideo();
+        return video != null && video.isLive;
     }
 
     private final Player.Listener mUiPlayerListener = new Player.Listener() {
