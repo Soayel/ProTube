@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/bg_card_avatar_placeholder" />
+    <item>
+        <inset
+            android:drawable="@drawable/ic_watch_channel_placeholder"
+            android:insetLeft="8dp"
+            android:insetTop="8dp"
+            android:insetRight="8dp"
+            android:insetBottom="8dp" />
+    </item>
+</layer-list>

@@ -24,7 +24,44 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
-        <!-- MaterialCardView (a FrameLayout) clips the thumbnail + badge + progress to rounded
+        <LinearLayout
+            android:id="@+id/video_playlist_stack"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:background="?attr/newtubeColorBackground"
+            android:orientation="vertical"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <View
+                android:id="@+id/video_playlist_stack_upper"
+                android:layout_width="match_parent"
+                android:layout_height="2.5dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:background="@drawable/bg_video_playlist_stack_upper" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp" />
+
+            <View
+                android:id="@+id/video_playlist_stack_lower"
+                android:layout_width="match_parent"
+                android:layout_height="3.5dp"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_video_playlist_stack_lower" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1.5dp" />
+
+        </LinearLayout>
+
+        <!-- MaterialCardView (a FrameLayout) clips the thumbnail + badges + progress to rounded
              corners; the watched-progress bar stays inside the rounded shape like YouTube. -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/video_thumbnail_frame"
@@ -36,7 +73,8 @@
             app:layout_constraintDimensionRatio="16:9"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
+            app:layout_constraintTop_toBottomOf="@id/video_playlist_stack"
+            app:layout_goneMarginTop="0dp">
 
             <ImageView
                 android:id="@+id/video_thumbnail"
@@ -52,13 +90,45 @@
                 android:layout_gravity="bottom|end"
                 android:layout_margin="6dp"
                 android:background="@drawable/bg_video_badge"
-                android:paddingHorizontal="5dp"
-                android:paddingVertical="2dp"
+                android:paddingStart="5dp"
+                android:paddingEnd="5dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
                 android:textColor="@android:color/white"
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:visibility="gone"
                 tools:text="12:34" />
+
+            <LinearLayout
+                android:id="@+id/video_playlist_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="6dp"
+                android:background="@drawable/bg_video_badge"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="5dp"
+                android:paddingVertical="2dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/video_playlist_badge_icon"
+                    android:layout_width="13dp"
+                    android:layout_height="13dp"
+                    android:importantForAccessibility="no"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/video_playlist_badge_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@android:color/white"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+            </LinearLayout>
 
             <ProgressBar
                 android:id="@+id/video_watch_progress"
@@ -75,7 +145,7 @@
 
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- NEWTUBE(feed-avatars): the channel's avatar, on Home and Subscriptions (the adapter
+        <!-- NEWTUBE(feed-avatars): the channel's avatar, on Home, Subscriptions and Search (the adapter
              shows it there). Tapping it opens the channel; the rest of the card still plays.
              YouTube's size: 36 dp, 12 dp from the screen edge, 12 dp before the title. Centred on
              the text beside it (owner, 2026-10-20), however many lines the title takes. -->
@@ -86,7 +156,7 @@
             android:layout_marginStart="4dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:scaleType="centerCrop"
-            android:src="@drawable/bg_card_avatar_placeholder"
+            android:src="@drawable/bg_channel_avatar_fallback"
             android:visibility="gone"
             app:layout_constraintBottom_toBottomOf="@id/video_meta"
             app:layout_constraintStart_toStartOf="parent"

@@ -32,9 +32,11 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.search.MediaServiceSearc
 import com.liskovsoft.smartyoutubetv2.common.app.models.search.vineyard.Tag;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.SearchView;
+import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.NetPath;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.ui.browse.VideoCardAdapter;
+import com.newtube.mobile.ui.common.ChannelAvatars;
 import com.newtube.mobile.ui.common.FilteredPageTopUp;
 import com.newtube.mobile.ui.common.MobileActivity;
 import com.newtube.mobile.ui.common.ShortsFilter;
@@ -245,6 +247,7 @@ public class MobileSearchActivity extends MobileActivity
     private void setupGrid() {
         mLayoutManager = new GridLayoutManager(this, computeSpanCount());
         mAdapter = new VideoCardAdapter(this::onVideoClicked, this::onVideoLongClicked);
+        mAdapter.setChannelAvatars(this::onChannelAvatarClicked);
 
         // Channel results render as full-width rows even when landscape/tablet uses 2+ columns.
         mLayoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
@@ -267,6 +270,16 @@ public class MobileSearchActivity extends MobileActivity
                 maybeTriggerPagination(dy != 0);
             }
         });
+    }
+
+    private void onChannelAvatarClicked(Video video) {
+        String channelId = ChannelAvatars.channelIdOf(video);
+        Video channel = video;
+        if (video.channelId == null && channelId != null) {
+            channel = Video.from(video);
+            channel.channelId = channelId;
+        }
+        MediaServiceManager.chooseChannelPresenter(this, channel);
     }
 
     private void setupSearchInput() {
@@ -615,6 +628,9 @@ public class MobileSearchActivity extends MobileActivity
 
     @Override
     protected void onDestroy() {
+        if (mMiniPlayer != null) {
+            mMiniPlayer.onHostDestroy();
+        }
         MiniPlayerBridge.unregisterMiniHost(this);
         mTornDown = true; // NEWTUBE(shorts): the teardown's spinner-off must not page on
 
