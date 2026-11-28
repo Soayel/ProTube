@@ -437,7 +437,6 @@ public final class MobileMiniPlayerController {
         if (mTexture == null) {
             final TextureView texture = new TextureView(mActivity);
             texture.setOpaque(false); // NEWTUBE(texture-opaque): see MobilePlaybackActivity
-            texture.setBackgroundColor(Color.BLACK);
             texture.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
                 @Override
                 public void onSurfaceTextureAvailable(SurfaceTexture created, int width, int height) {
