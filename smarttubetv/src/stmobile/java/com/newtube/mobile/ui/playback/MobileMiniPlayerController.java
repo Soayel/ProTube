@@ -78,6 +78,7 @@ public final class MobileMiniPlayerController {
         mBar = activity.findViewById(R.id.mobile_mini_player);
         mExpansionBackdrop = activity.findViewById(R.id.mobile_mini_expand_backdrop);
         mFrame = activity.findViewById(R.id.mobile_mini_player_frame);
+        mFrame.setBackgroundColor(Color.BLACK);
         mFreeze = activity.findViewById(R.id.mobile_mini_freeze);
         mPlayPause = activity.findViewById(R.id.mobile_mini_play_pause);
         mClose = activity.findViewById(R.id.mobile_mini_close);
@@ -436,6 +437,7 @@ public final class MobileMiniPlayerController {
         if (mTexture == null) {
             final TextureView texture = new TextureView(mActivity);
             texture.setOpaque(false); // NEWTUBE(texture-opaque): see MobilePlaybackActivity
+            texture.setBackgroundColor(Color.BLACK);
             texture.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
                 @Override
                 public void onSurfaceTextureAvailable(SurfaceTexture created, int width, int height) {

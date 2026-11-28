@@ -95,10 +95,9 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     }
 
     /**
-     * NEWTUBE(feed-avatars): show each video card's channel avatar (Home, Subscriptions), opening the
-     * channel through {@code onChannelClick} when tapped; null hides them. The browse screen calls
-     * it once a section's new list is committed, before that list's cards are laid out; switching
-     * on or off also refreshes cards kept from the previous list.
+     * NEWTUBE(feed-avatars): show each video card's channel avatar (Home, Subscriptions, Search),
+     * opening the channel through {@code onChannelClick} when tapped; null hides them. Hosts call
+     * it before cards are laid out; switching on or off also refreshes cached cards.
      */
     public void setChannelAvatars(OnVideoClickListener onChannelClick) {
         boolean changed = (mChannelClickListener == null) != (onChannelClick == null);
@@ -219,6 +218,10 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         private final ImageView mThumbnail;
         private final View mThumbnailFrame;
         private final TextView mBadge;
+        private final View mPlaylistBadge;
+        private final ImageView mPlaylistBadgeIcon;
+        private final TextView mPlaylistBadgeText;
+        private final View mPlaylistStack;
         private final ProgressBar mWatchProgress;
         private final TextView mTitle;
         private final TextView mMeta;
@@ -234,6 +237,10 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             mThumbnail = itemView.findViewById(R.id.video_thumbnail);
             mThumbnailFrame = itemView.findViewById(R.id.video_thumbnail_frame);
             mBadge = itemView.findViewById(R.id.video_badge);
+            mPlaylistBadge = itemView.findViewById(R.id.video_playlist_badge);
+            mPlaylistBadgeIcon = itemView.findViewById(R.id.video_playlist_badge_icon);
+            mPlaylistBadgeText = itemView.findViewById(R.id.video_playlist_badge_text);
+            mPlaylistStack = itemView.findViewById(R.id.video_playlist_stack);
             mWatchProgress = itemView.findViewById(R.id.video_watch_progress);
             mTitle = itemView.findViewById(R.id.video_title);
             mMeta = itemView.findViewById(R.id.video_meta);
@@ -243,7 +250,8 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             itemView.setOnClickListener(v -> {
                 if (mVideo != null && clickListener != null) {
                     if (mVideo.videoId != null) {
-                        PlayerTransitionBridge.prepare(mThumbnailFrame, mBadge, mWatchProgress);
+                        PlayerTransitionBridge.prepare(
+                                mThumbnailFrame, mBadge, mPlaylistBadge, mWatchProgress);
                     } else {
                         PlayerTransitionBridge.clear();
                     }
@@ -281,6 +289,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             CharSequence meta = video.getSecondTitle();
             mMeta.setText(meta == null || meta.length() == 0 ? video.getAuthor() : meta);
 
+            bindPlaylistStack(video);
             bindBadge(context, video);
             bindProgress(video);
             bindReadiness(video);
@@ -301,6 +310,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             CharSequence meta = video.getSecondTitle();
             mMeta.setText(meta == null || meta.length() == 0 ? video.getAuthor() : meta);
 
+            bindPlaylistStack(video);
             bindBadge(context, video);
             bindProgress(video);
             bindReadiness(video);
@@ -312,6 +322,25 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         }
 
         private void bindBadge(Context context, Video video) {
+            mPlaylistBadge.setVisibility(View.GONE);
+            mPlaylistBadgeIcon.setVisibility(View.GONE);
+
+            if (video.isPlaylistCard()) {
+                mBadge.setVisibility(View.GONE);
+                boolean mix = video.isMix()
+                        || (video.getPlaylistId() != null && video.getPlaylistId().startsWith("RD"));
+                mPlaylistBadgeIcon.setImageResource(
+                        mix ? R.drawable.ic_video_mix : R.drawable.ic_video_playlist);
+                mPlaylistBadgeIcon.setVisibility(View.VISIBLE);
+                if (mix) {
+                    mPlaylistBadgeText.setText(R.string.mobile_card_mix);
+                } else {
+                    mPlaylistBadgeText.setText(playlistCountLabel(context, video));
+                }
+                mPlaylistBadge.setVisibility(View.VISIBLE);
+                return;
+            }
+
             String badgeText;
             if (video.hasNewContent) {
                 badgeText = context.getString(R.string.badge_new_content);
@@ -331,6 +360,24 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
                         video.isLive || video.isUpcoming ? R.color.mobile_color_badge_live_bg : R.color.mobile_color_badge_bg));
                 mBadge.setVisibility(View.VISIBLE);
             }
+        }
+
+        private void bindPlaylistStack(Video video) {
+            if (mPlaylistStack != null) {
+                mPlaylistStack.setVisibility(video.isPlaylistCard() ? View.VISIBLE : View.GONE);
+            }
+        }
+
+        private static CharSequence playlistCountLabel(Context context, Video video) {
+            String badge = video.badge;
+            if (badge != null && !badge.trim().isEmpty()) {
+                for (int i = 0; i < badge.length(); i++) {
+                    if (Character.isDigit(badge.charAt(i))) {
+                        return badge;
+                    }
+                }
+            }
+            return context.getString(R.string.mobile_card_playlist);
         }
 
         /**
@@ -451,7 +498,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         /**
          * NEWTUBE(feed-avatars): the channel avatar left of the title, on a video card of a screen
          * that wants them ({@code onChannelClick} set). Its URL comes from {@link ChannelAvatars};
-         * an unknown one shows the placeholder circle and is asked for, and the adapter rebinds
+         * an unknown one shows the fallback glyph and is asked for, and the adapter rebinds
          * this when it arrives.
          */
         public void bindChannelAvatar(OnVideoClickListener onChannelClick) {
@@ -462,6 +509,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             if (onChannelClick == null || video == null || !hasChannelAvatar(video)) {
                 if (mAvatar.getVisibility() != View.GONE) {
                     mAvatar.setVisibility(View.GONE);
+                    mAvatar.setOnClickListener(null);
                     Glide.with(itemView.getContext().getApplicationContext()).clear(mAvatar);
                     mBoundAvatarUrl = null;
                 }
@@ -487,7 +535,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             if (url == null) {
                 mBoundAvatarUrl = null;
                 Glide.with(context.getApplicationContext()).clear(mAvatar);
-                mAvatar.setImageResource(R.drawable.bg_card_avatar_placeholder);
+                mAvatar.setImageResource(R.drawable.bg_channel_avatar_fallback);
                 return;
             }
             if (url.equals(mBoundAvatarUrl)) {
@@ -498,8 +546,8 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
                     .load(url)
                     .override(size)
                     .circleCrop()
-                    .placeholder(R.drawable.bg_card_avatar_placeholder)
-                    .error(R.drawable.bg_card_avatar_placeholder)
+                    .placeholder(R.drawable.bg_channel_avatar_fallback)
+                    .error(R.drawable.bg_channel_avatar_fallback)
                     .transition(com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade(150))
                     .into(mAvatar);
         }
@@ -509,7 +557,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
          * either; a mix's menu names no channel), nor has a channel row.
          */
         static boolean hasChannelAvatar(Video video) {
-            return video.videoId != null && !video.hasPlaylist();
+            return video.videoId != null && !video.isPlaylistCard() && !video.isMix();
         }
 
         public void unbind() {
@@ -518,9 +566,12 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             Glide.with(itemView.getContext().getApplicationContext()).clear(mThumbnail);
             if (mAvatar != null && mBoundAvatarUrl != null) {
                 Glide.with(itemView.getContext().getApplicationContext()).clear(mAvatar);
-                mAvatar.setImageResource(R.drawable.bg_card_avatar_placeholder);
+                mAvatar.setImageResource(R.drawable.bg_channel_avatar_fallback);
             }
             mBoundAvatarUrl = null;
+            mPlaylistStack.setVisibility(View.GONE);
+            mPlaylistBadge.setVisibility(View.GONE);
+            mBadge.setVisibility(View.GONE);
         }
     }
 
