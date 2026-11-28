@@ -6,7 +6,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 
 import com.liskovsoft.mediaserviceinterfaces.ContentService;
-import com.liskovsoft.mediaserviceinterfaces.data.FeedbackEndpoint;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.misc.NetPath;
@@ -41,13 +41,13 @@ import java.util.concurrent.LinkedBlockingDeque;
  * answered by the cheapest source that has it:
  * <ol>
  * <li>video -> channel: the tile itself (Subscriptions, topic feeds), else this cache, else the
- * tile's context menu ({@link ContentService#getChannelIdFromMenu}, ~1 KB). A video's channel never
- * changes, so this is kept for good (LRU-capped).</li>
+ * video's metadata. A video's channel never changes, so this is kept for good (LRU-capped).</li>
  * <li>channel -> avatar: the Subscriptions response, which lists every subscribed channel with its
  * avatar ({@link ContentService#getSubscribedChannelAvatars}; no request), else this cache, else
- * the channel's YouTube Music header ({@link ContentService#getChannelAvatarUrl}, a few KB). An
- * avatar older than {@link #AVATAR_TTL_MS} is looked up again (and shown meanwhile); every
- * Subscriptions response renews its channels' for free.</li>
+ * the channel's YouTube Music header ({@link ContentService#getChannelAvatarUrl}, a few KB), with
+ * video metadata as a fallback when no image is found. An avatar older than {@link #AVATAR_TTL_MS}
+ * is looked up again (and shown meanwhile); every Subscriptions response renews its channels' for
+ * free.</li>
  * </ol>
  * Both caches live on disk, so a channel or a video is looked up once, not on every launch.
  * Lookups run only for cards being shown, {@link #LOOKUP_THREADS} at a time and newest first, so
@@ -87,9 +87,9 @@ public final class ChannelAvatars {
     private static final int MAX_PENDING = 40;
     private static final long WRITE_DELAY_MS = 3_000;
     private static final long NOTIFY_DELAY_MS = 50;
-    /** A pending lookup of a video's channel; any other pending key is a channel id. */
+    /** A metadata lookup for a video's channel, or a channel's metadata fallback. */
     private static final String VIDEO_KEY = "v:";
-    /** A video whose menu names no channel. */
+    private static final String CHANNEL_METADATA_KEY = "m:";
     private static final String NO_CHANNEL = "";
 
     private static final class Avatar {
@@ -105,8 +105,12 @@ public final class ChannelAvatars {
     private static final LinkedHashMap<String, Avatar> sAvatars = lru(MAX_AVATARS);
     /** videoId -> channelId (or {@link #NO_CHANNEL}), for cards that do not carry their channel. */
     private static final LinkedHashMap<String, String> sVideoChannels = lru(MAX_VIDEOS);
-    /** The menus of the videos waiting in {@link #sPending}. */
-    private static final Map<String, FeedbackEndpoint> sVideoMenus = new HashMap<>();
+    /** Fallback author image for metadata without a channel ID. */
+    private static final LinkedHashMap<String, String> sVideoAvatars = lru(MAX_VIDEOS);
+    /** Channels whose metadata fallback has already completed without yielding an image. */
+    private static final LinkedHashMap<String, Boolean> sMetadataCheckedChannels = lru(MAX_AVATARS);
+    /** One video to query if the lightweight channel-avatar endpoint has no image. */
+    private static final Map<String, String> sChannelMetadataVideos = new HashMap<>();
     private static final Set<String> sInFlight = new HashSet<>();
     private static final Map<String, Long> sFailedAtMs = new HashMap<>();
     private static final LinkedBlockingDeque<String> sPending = new LinkedBlockingDeque<>();
@@ -123,8 +127,8 @@ public final class ChannelAvatars {
     private static boolean sLoaded;
     private static boolean sWriteScheduled;
     private static boolean sWorkersStarted;
-    /** Per stage (the menus of {@link #STAGE_MENU}, the avatars of {@link #STAGE_AVATAR}): two endpoints. */
-    private static final int STAGE_MENU = 0;
+    /** Per stage: metadata and lightweight channel-avatar endpoints. */
+    private static final int STAGE_METADATA = 0;
     private static final int STAGE_AVATAR = 1;
     private static final int[] sFailureStreak = new int[2];
     private static final long[] sPausedUntilMs = new long[2];
@@ -174,7 +178,7 @@ public final class ChannelAvatars {
         }
     }
 
-    /** The card's channel: its own, or the one its menu named. Null while unknown. */
+    /** The card's channel: its own, or the one its metadata resolved. Null while unknown. */
     public static synchronized String channelIdOf(Video video) {
         if (video.channelId != null) {
             return video.channelId;
@@ -190,7 +194,7 @@ public final class ChannelAvatars {
     public static synchronized String get(Video video) {
         String channelId = channelIdOf(video);
         if (channelId == null) {
-            return null;
+            return video.videoId != null ? sVideoAvatars.get(video.videoId) : null;
         }
         mergeSubscriptions();
         Avatar avatar = sAvatars.get(channelId);
@@ -207,24 +211,36 @@ public final class ChannelAvatars {
         }
         String channelId = channelIdOf(video);
         if (channelId != null) {
-            requestChannel(channelId);
+            requestChannel(channelId, video.videoId);
             return;
         }
-        FeedbackEndpoint menu = video.videoId != null && video.mediaItem != null ? video.mediaItem.getFeedbackEndpoint() : null;
-        if (menu == null || sVideoChannels.containsKey(video.videoId)) {
-            return; // nothing to find the channel with, or its menu named none
+        if (video.videoId == null || sVideoChannels.containsKey(video.videoId)) {
+            return;
         }
-        String key = VIDEO_KEY + video.videoId;
-        if (enqueue(key)) {
-            sVideoMenus.put(key, menu);
-        }
+        enqueue(VIDEO_KEY + video.videoId);
     }
 
-    private static void requestChannel(String channelId) {
+    private static void requestChannel(String channelId, String videoId) {
         mergeSubscriptions();
-        if (!isFresh(sAvatars.get(channelId))) {
-            enqueue(channelId);
+        Avatar avatar = sAvatars.get(channelId);
+        if (isFresh(avatar)) {
+            if (avatar.url == null) {
+                requestChannelMetadata(channelId, videoId);
+            }
+            return;
         }
+        if (videoId != null) {
+            sChannelMetadataVideos.putIfAbsent(channelId, videoId);
+        }
+        enqueue(channelId);
+    }
+
+    private static void requestChannelMetadata(String channelId, String videoId) {
+        if (videoId == null || sMetadataCheckedChannels.containsKey(channelId)) {
+            return;
+        }
+        sChannelMetadataVideos.putIfAbsent(channelId, videoId);
+        enqueue(CHANNEL_METADATA_KEY + channelId);
     }
 
     /** Puts {@code key} at the head of the queue; false when it is under way or recently failed. */
@@ -242,8 +258,9 @@ public final class ChannelAvatars {
     private static void trimPending() {
         while (sPending.size() > MAX_PENDING) {
             String dropped = sPending.pollLast();
-            if (dropped != null && !sPending.contains(dropped)) {
-                sVideoMenus.remove(dropped);
+            if (dropped != null && dropped.startsWith(CHANNEL_METADATA_KEY)
+                    && !sPending.contains(dropped)) {
+                sChannelMetadataVideos.remove(dropped.substring(CHANNEL_METADATA_KEY.length()));
             }
         }
     }
@@ -318,34 +335,43 @@ public final class ChannelAvatars {
             } catch (InterruptedException e) {
                 return;
             }
-            FeedbackEndpoint menu = null;
+            String videoId = null;
+            String channelId = null;
             long pauseMs;
             synchronized (ChannelAvatars.class) {
                 boolean video = key.startsWith(VIDEO_KEY);
-                int stage = video ? STAGE_MENU : STAGE_AVATAR;
+                boolean channelMetadata = key.startsWith(CHANNEL_METADATA_KEY);
+                int stage = video || channelMetadata ? STAGE_METADATA : STAGE_AVATAR;
                 // The other worker may have taken (or failed) the same key since it was queued, or a
                 // Subscriptions response answered it.
                 boolean answered = video
                         ? sVideoChannels.containsKey(key.substring(VIDEO_KEY.length()))
-                        : isFresh(sAvatars.get(key));
+                        : channelMetadata
+                                ? hasFreshAvatar(key.substring(CHANNEL_METADATA_KEY.length()))
+                                        || sMetadataCheckedChannels.containsKey(
+                                                key.substring(CHANNEL_METADATA_KEY.length()))
+                                : isFresh(sAvatars.get(key));
                 if (answered || sInFlight.contains(key) || isCoolingDown(key)) {
-                    if (!sPending.contains(key)) {
-                        sVideoMenus.remove(key);
+                    if (answered && channelMetadata) {
+                        sChannelMetadataVideos.remove(key.substring(CHANNEL_METADATA_KEY.length()));
                     }
                     continue;
                 }
                 pauseMs = sPausedUntilMs[stage] - SystemClock.uptimeMillis();
                 if (pauseMs > 0) {
-                    // Kept for after the pause (its menu stays in sVideoMenus), unless a newer bind
-                    // has queued it again meanwhile.
                     if (!sPending.contains(key)) {
                         sPending.offerLast(key);
                         trimPending();
                     }
                 } else {
-                    menu = video ? sVideoMenus.remove(key) : null;
-                    if (video && menu == null) {
-                        continue;
+                    if (video) {
+                        videoId = key.substring(VIDEO_KEY.length());
+                    } else if (channelMetadata) {
+                        channelId = key.substring(CHANNEL_METADATA_KEY.length());
+                        videoId = sChannelMetadataVideos.remove(channelId);
+                        if (videoId == null) {
+                            continue;
+                        }
                     }
                     sInFlight.add(key);
                 }
@@ -354,43 +380,88 @@ public final class ChannelAvatars {
                 SystemClock.sleep(pauseMs);
                 continue;
             }
-            if (menu != null) {
-                lookupVideo(key, menu);
+            if (videoId != null && (key.startsWith(VIDEO_KEY) || key.startsWith(CHANNEL_METADATA_KEY))) {
+                lookupVideoMetadata(key, videoId, channelId);
             } else {
                 lookupChannel(key);
             }
         }
     }
 
-    private static void lookupVideo(String key, FeedbackEndpoint menu) {
-        String videoId = key.substring(VIDEO_KEY.length());
+    private static boolean hasFreshAvatar(String channelId) {
+        Avatar avatar = sAvatars.get(channelId);
+        return isFresh(avatar) && avatar.url != null;
+    }
+
+    private static void lookupVideoMetadata(String key, String videoId, String knownChannelId) {
         long startMs = SystemClock.uptimeMillis();
-        String channelId = null;
+        long startedAtMs = System.currentTimeMillis();
+        MediaItemMetadata metadata = null;
         boolean failed = false;
         try {
-            channelId = contentService().getChannelIdFromMenu(menu);
+            metadata = YouTubeServiceManager.instance().getMediaItemService().getMetadata(videoId);
+            failed = metadata == null;
         } catch (RuntimeException e) {
             failed = true;
-            Log.d(TAG, "Channel lookup failed for %s: %s", videoId, e.getMessage());
+            Log.d(TAG, "Video metadata lookup failed for %s: %s", videoId, e.getMessage());
         }
         long tookMs = SystemClock.uptimeMillis() - startMs;
         synchronized (ChannelAvatars.class) {
             sInFlight.remove(key);
+            String channelId = knownChannelId != null
+                    ? knownChannelId : metadata != null ? metadata.getChannelId() : null;
+            String avatarUrl = metadata != null ? metadata.getAuthorImageUrl() : null;
+            if (channelId != null && channelId.isEmpty()) {
+                channelId = null;
+            }
+            if (avatarUrl != null && avatarUrl.isEmpty()) {
+                avatarUrl = null;
+            }
             if (failed) {
-                onLookupFailed(key, STAGE_MENU);
+                onLookupFailed(key, STAGE_METADATA);
             } else {
-                sFailureStreak[STAGE_MENU] = 0;
+                sFailureStreak[STAGE_METADATA] = 0;
                 sFailedAtMs.remove(key);
-                sVideoChannels.put(videoId, channelId != null ? channelId : NO_CHANNEL);
-                scheduleWrite();
-                if (channelId != null) {
-                    markChanged(videoId); // the card can open its channel directly now
-                    requestChannel(channelId);
+                if (knownChannelId != null) {
+                    sChannelMetadataVideos.remove(knownChannelId);
+                }
+                if (knownChannelId == null) {
+                    sVideoChannels.put(videoId, channelId != null ? channelId : NO_CHANNEL);
+                    markChanged(videoId);
+                    scheduleWrite();
+                }
+                if (avatarUrl != null && channelId != null) {
+                    updateMetadataAvatar(channelId, avatarUrl, startedAtMs);
+                } else if (avatarUrl != null) {
+                    sVideoAvatars.put(videoId, avatarUrl);
+                    markChanged(videoId);
+                } else if (channelId != null && !isFresh(sAvatars.get(channelId))) {
+                    sAvatars.put(channelId, new Avatar(null, System.currentTimeMillis()));
+                    scheduleWrite();
+                }
+                if (knownChannelId != null) {
+                    sMetadataCheckedChannels.put(knownChannelId, Boolean.TRUE);
+                } else if (channelId != null) {
+                    sMetadataCheckedChannels.put(channelId, Boolean.TRUE);
                 }
             }
         }
-        NetPath.log("channel-avatar menu video=" + videoId + " ms=" + tookMs
-                + (failed ? " failed" : " channel=" + channelId));
+        NetPath.log("channel-avatar metadata video=" + videoId + " ms=" + tookMs
+                + (failed ? " failed" : " channel="
+                        + (metadata != null ? metadata.getChannelId() : knownChannelId)
+                        + (metadata != null && metadata.getAuthorImageUrl() != null ? " found" : " none")));
+    }
+
+    private static void updateMetadataAvatar(String channelId, String avatarUrl, long startedAtMs) {
+        Avatar old = sAvatars.get(channelId);
+        if (old != null && old.savedAtMs >= startedAtMs) {
+            return;
+        }
+        sAvatars.put(channelId, new Avatar(avatarUrl, System.currentTimeMillis()));
+        if (old == null || !avatarUrl.equals(old.url)) {
+            markChanged(channelId);
+        }
+        scheduleWrite();
     }
 
     private static void lookupChannel(String channelId) {
@@ -407,8 +478,10 @@ public final class ChannelAvatars {
         long tookMs = SystemClock.uptimeMillis() - startMs;
         synchronized (ChannelAvatars.class) {
             sInFlight.remove(channelId);
+            String metadataVideoId = sChannelMetadataVideos.remove(channelId);
             if (failed) {
                 onLookupFailed(channelId, STAGE_AVATAR);
+                requestChannelMetadata(channelId, metadataVideoId);
             } else {
                 sFailureStreak[STAGE_AVATAR] = 0;
                 sFailedAtMs.remove(channelId);
@@ -421,10 +494,13 @@ public final class ChannelAvatars {
                     }
                     scheduleWrite();
                 }
+                if (url == null) {
+                    requestChannelMetadata(channelId, metadataVideoId);
+                }
             }
         }
         NetPath.log("channel-avatar lookup channel=" + channelId + " ms=" + tookMs
-                + (failed ? " failed" : url != null ? " found" : " none"));
+                + (failed ? " failed" : url != null ? " found" : " metadata-fallback"));
     }
 
     private static void onLookupFailed(String key, int stage) {
@@ -468,7 +544,7 @@ public final class ChannelAvatars {
 
     // ------------------------------------------------------------------------------------------
     // Disk, oldest first. channel_avatars.tsv: "channelId<TAB>url<TAB>savedAtMs" (url empty =
-    // none). video_channels.tsv: "videoId<TAB>channelId" (channelId empty = the menu named none).
+    // none). video_channels.tsv: "videoId<TAB>channelId" (channelId empty = metadata had no channel).
     // ------------------------------------------------------------------------------------------
 
     private static void readFiles() {

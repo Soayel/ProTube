@@ -940,18 +940,20 @@ public class MobilePlaybackActivity extends MobileActivity
         mBackButton.setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
         mPlayPauseButton.setOnClickListener(v -> togglePlayPause());
         mFullscreenButton.setOnClickListener(v -> toggleFullscreen());
-        mTimeReadout.setOnClickListener(v -> {
-            armAutoHide();
-            long duration = getDurationMs();
-            if (isLiveVideo() || duration <= 0) {
-                return;
-            }
-            mShowRemainingTime = !mShowRemainingTime;
-            getSharedPreferences(PLAYER_TIME_PREFS, MODE_PRIVATE).edit()
-                    .putBoolean(KEY_SHOW_REMAINING_TIME, mShowRemainingTime)
-                    .apply();
-            updateTimeReadout(mScrubbing ? mScrubPositionMs : getPositionMs(), duration);
-        });
+        if (mTimeReadout != null) {
+            mTimeReadout.setOnClickListener(v -> {
+                armAutoHide();
+                long duration = getDurationMs();
+                if (isLiveVideo() || duration <= 0) {
+                    return;
+                }
+                mShowRemainingTime = !mShowRemainingTime;
+                getSharedPreferences(PLAYER_TIME_PREFS, MODE_PRIVATE).edit()
+                        .putBoolean(KEY_SHOW_REMAINING_TIME, mShowRemainingTime)
+                        .apply();
+                updateTimeReadout(mScrubbing ? mScrubPositionMs : getPositionMs(), duration);
+            });
+        }
 
         // Manual previous/next skip (auto-advance already handled by the controllers).
         if (mPrevButton != null) {

@@ -518,6 +518,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
 
             Context context = itemView.getContext();
             mAvatar.setVisibility(View.VISIBLE);
+            resetAvatarAppearance();
             mAvatar.setOnClickListener(v -> {
                 if (mVideo != null) {
                     PlayerTransitionBridge.clear();
@@ -546,10 +547,17 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
                     .load(url)
                     .override(size)
                     .circleCrop()
-                    .placeholder(R.drawable.bg_channel_avatar_fallback)
+                    .placeholder(R.drawable.bg_card_avatar_placeholder)
                     .error(R.drawable.bg_channel_avatar_fallback)
                     .transition(com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade(150))
                     .into(mAvatar);
+        }
+
+        private void resetAvatarAppearance() {
+            mAvatar.setBackground(null);
+            mAvatar.setPadding(0, 0, 0, 0);
+            mAvatar.setImageTintList(null);
+            mAvatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
         }
 
         /**
@@ -567,6 +575,10 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             if (mAvatar != null && mBoundAvatarUrl != null) {
                 Glide.with(itemView.getContext().getApplicationContext()).clear(mAvatar);
                 mAvatar.setImageResource(R.drawable.bg_channel_avatar_fallback);
+            }
+            if (mAvatar != null) {
+                resetAvatarAppearance();
+                mAvatar.setOnClickListener(null);
             }
             mBoundAvatarUrl = null;
             mPlaylistStack.setVisibility(View.GONE);

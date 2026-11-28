@@ -276,9 +276,9 @@ public class MobileMainApplication extends MainApplication {
         // CARD MENU (mobile-only, one-shot): Share on every card menu next to Download, like
         // YouTube's, and "Block the channel" below "Play next" - but only for a menu nobody has
         // customised (CardMenuMigration); a user's own order or a Share they turned off stays.
-        if (!migrations.getBoolean("card_menu_share_block_order_v2", false)) {
+        if (!migrations.getBoolean("card_menu_share_block_order_v3", false)) {
             CardMenuMigration.applyIfDefault(com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData.instance(this));
-            migrations.edit().putBoolean("card_menu_share_block_order_v2", true).apply();
+            migrations.edit().putBoolean("card_menu_share_block_order_v3", true).apply();
         }
 
         // SETTINGS (issue #2, mobile-only): the values the phone Settings have no row for, pinned at
