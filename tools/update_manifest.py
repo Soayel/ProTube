@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write newtube.json, the manifest the in-app updater reads (Settings -> About -> Check for updates).
+"""Write protube.json, the manifest the in-app updater reads (Settings -> About -> Check for updates).
 
 Format (SharedModules appupdatechecker2, UpdateManifest): a "package" object with the download
 links, one list per ABI ("downloadUrlList_<Build.SUPPORTED_ABIS[0]>") plus "downloadUrlList" for any
@@ -12,7 +12,7 @@ top-level key but "package" is read as a version, so new fields must go inside "
 The changelog lines are the bold lead of each bullet of CHANGELOG.md / CHANGELOG.es.md, from the
 newest few versions. Usage (release.yml runs it on the built APKs):
 
-    tools/update_manifest.py --tag v1.10.3 --dist dist --out dist/newtube.json
+    tools/update_manifest.py --tag v1.10.3 --repo owner/repository --dist dist --out dist/protube.json
 """
 import argparse
 import json
@@ -21,7 +21,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-REPO = "aleixrodriala/newtube"
+REPO = "jeelecturejee2-creator/be"
 # x86_64 and anything else get the universal APK (arm64-v8a + armeabi-v7a), the README's "not sure"
 # file: x86_64 devices run it through ARM translation. One without translation had no release APK
 # to install in the first place (the x86 one runs only where 32-bit x86 is also supported).
@@ -85,6 +85,7 @@ def parse_changelog(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", required=True, help="release tag, e.g. v1.10.3")
+    ap.add_argument("--repo", default=REPO, help="GitHub repository, e.g. owner/repository")
     ap.add_argument("--dist", required=True, help="folder with the release APKs")
     ap.add_argument("--out", required=True)
     ap.add_argument("--versions", type=int, default=4, help="how many versions' changelogs to list")
@@ -104,14 +105,14 @@ def main():
         sys.exit(f"build.gradle has no versionCode {version_code(name)} for versionName {name}")
 
     dist = pathlib.Path(args.dist)
-    base = f"https://github.com/{REPO}/releases/download/{args.tag}"
+    base = f"https://github.com/{args.repo}/releases/download/{args.tag}"
     package = {}
     for abi in ABIS:
-        apk = f"NewTube_{name}_{abi}.apk"
+        apk = f"ProTube_{name}_{abi}.apk"
         if (dist / apk).is_file():
             package[f"downloadUrlList_{abi}"] = [f"{base}/{apk}"]
             package[f"downloadSize_{abi}"] = (dist / apk).stat().st_size
-    universal = f"NewTube_{name}_universal.apk"
+    universal = f"ProTube_{name}_universal.apk"
     if not (dist / universal).is_file():
         sys.exit(f"{universal} is missing from {dist}")
     package["downloadUrlList"] = [f"{base}/{universal}"]
