@@ -16,7 +16,7 @@ import subprocess
 import sys
 import urllib.request
 
-REPO = "aleixrodriala/newtube"
+REPO = "jeelecturejee2-creator/be"
 COLOR = 0x1F2A78  # the launcher icon's navy
 MAX_DESCRIPTION = 4096  # Discord's limit for an embed description
 FOOTER = "Unofficial client, not affiliated with Google, YouTube or SmartTube's developer"
@@ -32,7 +32,7 @@ def description(release):
     tag = release["tagName"]
     news = whats_new(release["body"])
     tail = (f"**Download:** [{tag} on GitHub]({release['url']}). Most phones want "
-            f"`NewTube_{tag.lstrip('v')}_arm64-v8a.apk`. Already have NewTube? "
+            f"`ProTube_{tag.lstrip('v')}_arm64-v8a.apk`. Already have ProTube? "
             "It updates from inside the app, in the You tab.")
     room = MAX_DESCRIPTION - len(tail) - 2
     if len(news) > room:
@@ -45,7 +45,7 @@ def description(release):
 def payload(release):
     return {
         "embeds": [{
-            "title": release["name"] or f"NewTube {release['tagName'].lstrip('v')}",
+            "title": release["name"] or f"ProTube {release['tagName'].lstrip('v')}",
             "url": release["url"],
             "description": description(release),
             "color": COLOR,

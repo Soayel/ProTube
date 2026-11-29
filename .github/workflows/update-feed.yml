@@ -1,9 +1,9 @@
-# Keeps the in-app update check of NewTube 1.10.3 and older working.
+# Keeps the in-app update check working for older ProTube releases.
 #
-# Those versions read releases/download/latest/newtube.json: a file on a release whose tag is
+# Those versions read releases/download/latest/protube.json: a file on a release whose tag is
 # literally "latest" (the pre-release "In-app update feed"), not on the latest release. When a
-# release is published, this copies its newtube.json (written by release.yml) to that
-# pre-release. Newer versions read releases/latest/download/newtube.json first.
+# release is published, this copies its protube.json (written by release.yml) to that
+# pre-release. Newer versions read releases/latest/download/protube.json first.
 name: Update feed
 
 on:
@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Published release whose newtube.json the feed should serve'
+        description: 'Published release whose protube.json the feed should serve'
         required: true
 
 concurrency:
@@ -30,7 +30,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Copy newtube.json to the feed
+      - name: Copy protube.json to the feed
         run: |
           set -euo pipefail
           case "$TAG_NAME" in
@@ -42,27 +42,27 @@ jobs:
             exit 1
           fi
           newest() { jq '[to_entries[] | select(.key != "package") | .value.versionCode] | max' "$1"; }
-          gh release download "$TAG_NAME" --pattern newtube.json --dir feed
-          jq -e --arg v "${TAG_NAME#v}" 'has($v) and (.package.downloadUrlList | length > 0)' feed/newtube.json
+          gh release download "$TAG_NAME" --pattern protube.json --dir feed
+          jq -e --arg v "${TAG_NAME#v}" 'has($v) and (.package.downloadUrlList | length > 0)' feed/protube.json
           # Never move the feed back: an older release published (or dispatched) later would tell
           # installs newer than it that they're up to date.
-          if gh release download latest --pattern newtube.json --dir current; then
-            if [ "$(newest feed/newtube.json)" -lt "$(newest current/newtube.json)" ]; then
-              echo "::error::$TAG_NAME is older than what the feed serves (versionCode $(newest current/newtube.json))."
+          if gh release download latest --pattern protube.json --dir current; then
+            if [ "$(newest feed/protube.json)" -lt "$(newest current/protube.json)" ]; then
+              echo "::error::$TAG_NAME is older than what the feed serves (versionCode $(newest current/protube.json))."
               exit 1
             fi
           fi
           # --clobber deletes the old file before uploading, so a failed upload would leave old
           # installs with no manifest: retry, then put the previous one back.
           for attempt in 1 2 3; do
-            if gh release upload latest feed/newtube.json --clobber; then
+            if gh release upload latest feed/protube.json --clobber; then
               echo "The feed now serves $TAG_NAME."
               exit 0
             fi
             sleep 10
           done
-          if [ -f current/newtube.json ]; then
-            gh release upload latest current/newtube.json --clobber || true
+          if [ -f current/protube.json ]; then
+            gh release upload latest current/protube.json --clobber || true
           fi
           echo "::error::Couldn't upload the feed for $TAG_NAME."
           exit 1
