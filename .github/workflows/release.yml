@@ -28,6 +28,12 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      build_fdroid:
+        description: Build the optional F-Droid APK
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -105,6 +111,7 @@ jobs:
 
       # From a clean build, as F-Droid's is, and without the J2V8 libs its recipe deletes.
       - name: Build the F-Droid APK
+        if: ${{ inputs.build_fdroid }}
         run: |
           set -euo pipefail
           rm -rf SharedModules/j2v8/src/main/jniLibs MediaServiceCore/SharedModules/j2v8/src/main/jniLibs
