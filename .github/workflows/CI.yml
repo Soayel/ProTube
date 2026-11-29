@@ -56,7 +56,8 @@ jobs:
           if-no-files-found: warn
 
       - name: Build with Gradle
-        run: ./gradlew clean :smarttubetv:assembleStmobileRelease
+        run: ./gradlew --no-daemon --stacktrace :smarttubetv:assembleStmobileRelease -PprofgenPath="$PROFGEN"
+      
 
       - name: VirusTotal Scan
         if: ${{ env.HAS_VT_KEY == 'true' }}
