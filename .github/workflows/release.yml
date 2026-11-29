@@ -54,7 +54,7 @@ jobs:
     env:
       TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       # SHA-256 of the certificate every ProTube release has been signed with.
-      EXPECTED_CERT: 70EAF9020959B26703D409BB1C5E4E097A5519D6AEBDD250104A1B8467B3E9C3
+      EXPECTED_CERT: 70eaf9020959b26703d409bb1c5e4e097a5519d6aebdd250104a1b8467b3e9c3
       NDK_VERSION: 21.0.6113669   # smarttubetv/build.gradle ndkVersion (strips the .so files)
       CMDLINE_TOOLS_VERSION: "23.0"   # profgen; F-Droid's recipe installs the same version
     steps:
